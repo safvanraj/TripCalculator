@@ -165,6 +165,25 @@ This project uses the free public servers of Open-Meteo, OpenStreetMap Nominatim
 - City suggestions by [Open-Meteo](https://open-meteo.com/) (GeoNames data, CC BY 4.0)
 - Maps by [Leaflet](https://leafletjs.com/)
 
+## Deploy (free)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/safvanraj/TripCalculator)
+
+The repo includes a `Dockerfile` and a `render.yaml`, so it runs on [Render](https://render.com)'s free plan:
+
+1. Sign in to Render with GitHub.
+2. Click **New → Blueprint** and pick this repo (or use the button above).
+3. Click **Deploy**. Every `git push` redeploys the app automatically.
+
+On the free plan the app sleeps after 15 minutes with no visitors, and the first visit after that takes about a minute to wake it.
+
+To run it with Docker anywhere else:
+
+```bash
+docker build -t tripcalculator .
+docker run -p 8080:8080 tripcalculator
+```
+
 ## Author
 
 **Mohmedsafvan Raj** · [@safvanraj](https://github.com/safvanraj)
