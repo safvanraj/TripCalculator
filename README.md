@@ -12,6 +12,7 @@ Type a start and a destination, enter your car's fuel use and the local fuel pri
 ## Features
 
 - **Worldwide**: any place name, such as a city, address or landmark, found with OpenStreetMap
+- **City suggestions while you type**: shows matching cities with their region, country and flag, biggest cities first. Use the mouse, or the arrow keys and Enter. A picked city's exact location is sent to the server, so "London, Ontario" never gets mixed up with London, UK, and the result comes back faster.
 - **Real road distance**: the driving route from OSRM, not a straight line
 - **Every common unit**:
   - Fuel use in L/100 km, km/L, MPG (US) or MPG (UK)
@@ -30,7 +31,7 @@ Type a start and a destination, enter your car's fuel use and the local fuel pri
 |----------|------------|
 | Backend  | ASP.NET Core 10 Minimal API, `IHttpClientFactory`, `System.Text.Json` |
 | Frontend | HTML, CSS and plain JavaScript, with [Leaflet](https://leafletjs.com/) for the map |
-| Services | [Nominatim](https://nominatim.org/) (place search), [OSRM](https://project-osrm.org/) (driving routes), OpenStreetMap tiles |
+| Services | [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) (city suggestions), [Nominatim](https://nominatim.org/) (place search), [OSRM](https://project-osrm.org/) (driving routes), OpenStreetMap tiles |
 
 ## Getting started
 
@@ -50,6 +51,19 @@ Open the `http://localhost:xxxx` address printed in the terminal.
 
 ## API
 
+### `GET /api/places?q=lond`
+
+Returns up to 6 matching cities and towns for the suggestion list, biggest first. Needs at least 2 characters.
+
+```json
+[
+  { "label": "London, England, United Kingdom", "name": "London", "region": "England",
+    "country": "United Kingdom", "countryCode": "GB", "lat": 51.50853, "lon": -0.12574 },
+  { "label": "London, Ontario, Canada", "name": "London", "region": "Ontario",
+    "country": "Canada", "countryCode": "CA", "lat": 42.98339, "lon": -81.23304 }
+]
+```
+
 ### `GET /api/trip`
 
 | Parameter        | Required | Example    | Values |
@@ -62,6 +76,8 @@ Open the `http://localhost:xxxx` address printed in the terminal.
 | `priceUnit`      | no       | `L`        | `L` (default), `GAL_US`, `GAL_UK` |
 | `roundTrip`      | no       | `false`    | `true` / `false` |
 | `people`         | no       | `1`        | Whole number, 1 or more |
+| `fromLat`, `fromLon` | no   | `42.98`, `-81.23` | Exact start point. Sent when a suggestion was picked; skips the place search |
+| `toLat`, `toLon` | no       | `43.71`, `-79.40` | Exact end point, same as above |
 
 Example request:
 
@@ -106,11 +122,13 @@ Every error returns JSON in the form `{ "error": "message" }`:
 ## How it works
 
 ```
+Typing "lond" ──► GET /api/places ──► Open-Meteo Geocoding ──► suggestion list
+
 Browser form ──► GET /api/trip
                     │
                     ├─ 1. Check the input and convert units to L/100 km and price per litre
-                    ├─ 2. Nominatim: "Toronto" → latitude/longitude   (waits 1 s between searches)
-                    ├─ 3. Nominatim: "Montreal" → latitude/longitude
+                    ├─ 2. Start point: the picked suggestion's lat/lon, or Nominatim: "Toronto" → lat/lon
+                    ├─ 3. End point: the same way   (waits 1 s between Nominatim searches)
                     ├─ 4. OSRM: driving route → distance, duration and route line
                     └─ 5. Work out km, miles, litres, gallons, cost and cost per person
                     │
@@ -128,22 +146,23 @@ total cost = litres × price per litre
 
 ```
 TripCalculator/
-├── Program.cs              # The API endpoint, unit conversions (FuelCalc) and map services (MapService)
+├── Program.cs              # API endpoints (/api/places, /api/trip), unit conversions (FuelCalc), map services (MapService)
 ├── TripCalculator.csproj   # Project file (.NET 10)
 └── wwwroot/
     ├── index.html          # The form, result cards and map
     ├── style.css           # Styles
-    └── app.js              # Calls the API, shows results, draws the map
+    └── app.js              # City suggestions, calls the API, shows results, draws the map
 ```
 
 ## Fair use of the free services
 
-This project uses the free public servers of OpenStreetMap Nominatim and OSRM, which are meant for light use. The app sends a User-Agent and waits one second between place searches, as Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks. For heavy or commercial use, host your own instances or use a paid provider.
+This project uses the free public servers of Open-Meteo, OpenStreetMap Nominatim and OSRM, which are meant for light, non-commercial use. Suggestions come from Open-Meteo, because Nominatim's policy doesn't allow suggest-as-you-type on its public server. The page waits 250 ms after the last key press before searching. The app sends a User-Agent and waits one second between place searches, as Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks. For heavy or commercial use, host your own instances or use a paid provider.
 
 ## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
 - Routing by [OSRM](https://project-osrm.org/)
+- City suggestions by [Open-Meteo](https://open-meteo.com/) (GeoNames data, CC BY 4.0)
 - Maps by [Leaflet](https://leafletjs.com/)
 
 ## Author

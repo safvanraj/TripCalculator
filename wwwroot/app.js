@@ -10,12 +10,125 @@ const results = document.getElementById("results");
 let map = null;        // the Leaflet map (created the first time)
 let mapLayer = null;   // the route line + markers we draw
 
-// Swap "From" and "To"
+// Swap "From" and "To" (the text and the saved coordinates)
 document.getElementById("swap").addEventListener("click", () => {
   const from = document.getElementById("from");
   const to = document.getElementById("to");
   [from.value, to.value] = [to.value, from.value];
+  [from.dataset.lat, to.dataset.lat] = [to.dataset.lat || "", from.dataset.lat || ""];
+  [from.dataset.lon, to.dataset.lon] = [to.dataset.lon || "", from.dataset.lon || ""];
 });
+
+// ============================================================
+//  City suggestions while typing (for the From and To boxes)
+// ============================================================
+
+// "CA" -> 🇨🇦 (each letter becomes a special "regional indicator" symbol)
+function flag(countryCode) {
+  if (!countryCode || countryCode.length !== 2) return "📍";
+  return String.fromCodePoint(...[...countryCode.toUpperCase()].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+}
+
+function setupAutocomplete(input) {
+  const list = document.getElementById(input.getAttribute("aria-controls"));
+  let items = [];        // the suggestions shown right now
+  let active = -1;       // which one is highlighted with the arrow keys
+  let timer = null;      // waits until the user stops typing for a moment
+  let request = null;    // so we can cancel an old search when a new one starts
+
+  function close() {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  }
+
+  function choose(index) {
+    const place = items[index];
+    if (!place) return;
+    input.value = place.label;
+    input.dataset.lat = place.lat;   // remember the exact spot the user picked
+    input.dataset.lon = place.lon;
+    close();
+  }
+
+  function highlight(index) {
+    const lis = list.querySelectorAll("li[role=option]");
+    if (lis.length === 0) return;
+    active = (index + lis.length) % lis.length;   // wrap around at the ends
+    lis.forEach((li, i) => li.classList.toggle("active", i === active));
+    lis[active].scrollIntoView({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", lis[active].id);
+  }
+
+  function show(places) {
+    items = places;
+    active = -1;
+    list.innerHTML = "";
+
+    if (places.length === 0) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "No matching city. You can still type the full name.";
+      list.appendChild(li);
+    }
+
+    places.forEach((place, i) => {
+      const li = document.createElement("li");
+      li.id = `${list.id}-${i}`;
+      li.setAttribute("role", "option");
+
+      const where = [place.region, place.country].filter(p => p && p !== place.name).join(", ");
+      li.innerHTML = `<span class="flag"></span><span class="place"><span class="city"></span><span class="where"></span></span>`;
+      li.querySelector(".flag").textContent = flag(place.countryCode);
+      li.querySelector(".city").textContent = place.name;      // textContent = safe, no HTML injection
+      li.querySelector(".where").textContent = where;
+
+      // "mousedown" fires before the box loses focus, so the click is not lost
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(i); });
+      list.appendChild(li);
+    });
+
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  input.addEventListener("input", () => {
+    // The text changed by hand, so the old picked coordinates no longer match
+    delete input.dataset.lat;
+    delete input.dataset.lon;
+
+    clearTimeout(timer);
+    const text = input.value.trim();
+    if (text.length < 2) { close(); return; }
+
+    // Search 250 ms after the last key press (not on every single letter)
+    timer = setTimeout(async () => {
+      if (request) request.abort();
+      request = new AbortController();
+      try {
+        const response = await fetch("/api/places?q=" + encodeURIComponent(text), { signal: request.signal });
+        const places = await response.json();
+        if (document.activeElement === input) show(places);   // only if still typing here
+      } catch {
+        /* cancelled or network problem: just don't show suggestions */
+      }
+    }, 250);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(active - 1); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); choose(active); }  // pick, don't submit
+    else if (e.key === "Escape") { close(); }
+  });
+
+  input.addEventListener("blur", close);
+}
+
+setupAutocomplete(document.getElementById("from"));
+setupAutocomplete(document.getElementById("to"));
 
 // When the user clicks "Calculate trip"
 form.addEventListener("submit", async (event) => {
@@ -32,6 +145,15 @@ form.addEventListener("submit", async (event) => {
     roundTrip: document.getElementById("roundTrip").checked,
     people: document.getElementById("people").value || 1
   });
+
+  // If a city was picked from the suggestions, also send its exact position
+  for (const id of ["from", "to"]) {
+    const box = document.getElementById(id);
+    if (box.dataset.lat && box.dataset.lon) {
+      params.set(id + "Lat", box.dataset.lat);
+      params.set(id + "Lon", box.dataset.lon);
+    }
+  }
 
   // 2. Show "loading"
   button.disabled = true;

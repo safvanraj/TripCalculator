@@ -21,12 +21,23 @@
     <form id="trip-form" class="card">
 
       <div class="row">
+        <!-- Each box shows a list of matching cities while the user types -->
         <label>From
-          <input id="from" type="text" placeholder="e.g. Toronto, Canada" required>
+          <div class="autocomplete">
+            <input id="from" type="text" placeholder="e.g. Toronto, Canada" required
+                   autocomplete="off" role="combobox" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="from-list">
+            <ul id="from-list" class="suggestions" role="listbox" hidden></ul>
+          </div>
         </label>
         <button type="button" id="swap" title="Swap From and To">⇅</button>
         <label>To
-          <input id="to" type="text" placeholder="e.g. Montreal, Canada" required>
+          <div class="autocomplete">
+            <input id="to" type="text" placeholder="e.g. Montreal, Canada" required
+                   autocomplete="off" role="combobox" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="to-list">
+            <ul id="to-list" class="suggestions" role="listbox" hidden></ul>
+          </div>
         </label>
       </div>
 

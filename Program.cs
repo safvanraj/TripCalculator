@@ -27,12 +27,40 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // ---------------------------------------------------------------------
+//  GET /api/places?q=toro  ->  suggestions while the user types
+//  e.g. [{ "label": "Toronto, Ontario, Canada", "lat": 43.7, "lon": -79.4, ... }]
+// ---------------------------------------------------------------------
+app.MapGet("/api/places", async (string? q, IHttpClientFactory httpFactory) =>
+{
+    // Wait until the user has typed at least 2 letters
+    if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2)
+        return Results.Ok(Array.Empty<PlaceSuggestion>());
+
+    try
+    {
+        var suggestions = await MapService.SuggestPlacesAsync(httpFactory.CreateClient("maps"), q);
+        return Results.Ok(suggestions);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+    {
+        // Suggestions are only a helper: if the service fails, just show none
+        return Results.Ok(Array.Empty<PlaceSuggestion>());
+    }
+});
+
+// ---------------------------------------------------------------------
 //  GET /api/trip?from=Toronto&to=Montreal&efficiency=8&efficiencyUnit=L100
 //               &price=1.50&priceUnit=L&roundTrip=false&people=1
+//  Optional: fromLat, fromLon, toLat, toLon  (sent when the user picked a
+//  suggestion, so we already know the exact spot and can skip the search)
 // ---------------------------------------------------------------------
 app.MapGet("/api/trip", async (
     string? from,
     string? to,
+    double? fromLat,
+    double? fromLon,
+    double? toLat,
+    double? toLon,
     double? efficiency,
     string? efficiencyUnit,
     double? price,
@@ -66,14 +94,27 @@ app.MapGet("/api/trip", async (
     try
     {
         // ---------- 2. Find both places on the map ----------
-        var start = await MapService.FindPlaceAsync(http, from);
+        // If the user picked a suggestion we already have its coordinates.
+        // Otherwise we search for the typed name.
+        bool searchedStart = false;
+        Place? start = MapService.FromCoordinates(from, fromLat, fromLon);
+        if (start is null)
+        {
+            start = await MapService.FindPlaceAsync(http, from);
+            searchedStart = true;
+        }
         if (start is null)
             return Error(404, $"Could not find the place \"{from}\". Try adding the country, e.g. \"Paris, France\".");
 
-        // OpenStreetMap allows only 1 search per second, so we wait a little
-        await Task.Delay(1100);
+        Place? end = MapService.FromCoordinates(to, toLat, toLon);
+        if (end is null)
+        {
+            // OpenStreetMap allows only 1 search per second, so we wait a little
+            if (searchedStart)
+                await Task.Delay(1100);
 
-        var end = await MapService.FindPlaceAsync(http, to);
+            end = await MapService.FindPlaceAsync(http, to);
+        }
         if (end is null)
             return Error(404, $"Could not find the place \"{to}\". Try adding the country, e.g. \"Delhi, India\".");
 
@@ -135,6 +176,7 @@ static IResult Error(int statusCode, string message) =>
 // =====================================================================
 record Place(string Name, double Lat, double Lon);
 record DrivingRoute(double DistanceMeters, double DurationSeconds, List<double[]> Line);
+record PlaceSuggestion(string Label, string Name, string Region, string Country, string CountryCode, double Lat, double Lon);
 
 
 // =====================================================================
@@ -172,6 +214,56 @@ static class FuelCalc
 // =====================================================================
 static class MapService
 {
+    // Coordinates sent by the browser  ->  a Place (or null if they are missing or not valid)
+    public static Place? FromCoordinates(string name, double? lat, double? lon)
+    {
+        if (lat is null || lon is null) return null;
+        if (lat is < -90 or > 90 || lon is < -180 or > 180) return null;
+        return new Place(name.Trim(), lat.Value, lon.Value);
+    }
+
+    // What the user typed so far  ->  up to 6 matching cities/towns  (Open-Meteo geocoding)
+    // Results come with the biggest cities first, which is what people usually mean.
+    public static async Task<List<PlaceSuggestion>> SuggestPlacesAsync(HttpClient http, string query)
+    {
+        string url = "https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name="
+                     + Uri.EscapeDataString(query.Trim());
+
+        string json = await http.GetStringAsync(url);
+        using var doc = JsonDocument.Parse(json);
+
+        var list = new List<PlaceSuggestion>();
+        if (!doc.RootElement.TryGetProperty("results", out var results))
+            return list; // nothing found
+
+        foreach (var r in results.EnumerateArray())
+        {
+            // Keep only populated places (cities, towns, villages: GeoNames codes "PPL...").
+            // This skips things like mountains or rivers with the same name.
+            string code = Text(r, "feature_code");
+            if (!code.StartsWith("PPL")) continue;
+
+            string name = Text(r, "name");
+            string region = Text(r, "admin1");
+            string country = Text(r, "country");
+
+            // "Toronto, Ontario, Canada" (skip empty or repeated parts)
+            string label = string.Join(", ", new[] { name, region, country }
+                .Where(p => p != "").Distinct());
+
+            if (list.Any(s => s.Label == label)) continue; // no duplicates
+
+            list.Add(new PlaceSuggestion(label, name, region, country, Text(r, "country_code"),
+                r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble()));
+
+            if (list.Count == 6) break;
+        }
+        return list;
+    }
+
+    private static string Text(JsonElement e, string field) =>
+        e.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+
     // Place name  ->  latitude / longitude  (OpenStreetMap Nominatim)
     public static async Task<Place?> FindPlaceAsync(HttpClient http, string query)
     {
