@@ -7,6 +7,7 @@
 //  4. We calculate km, miles, litres, gallons and total fuel cost
 // =====================================================================
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 
@@ -95,26 +96,15 @@ app.MapGet("/api/trip", async (
     {
         // ---------- 2. Find both places on the map ----------
         // If the user picked a suggestion we already have its coordinates.
-        // Otherwise we search for the typed name.
-        bool searchedStart = false;
-        Place? start = MapService.FromCoordinates(from, fromLat, fromLon);
-        if (start is null)
-        {
-            start = await MapService.FindPlaceAsync(http, from);
-            searchedStart = true;
-        }
+        // Otherwise we search for the typed name. (FindPlaceAsync uses a cache and a
+        // queue, so OpenStreetMap never gets more than 1 search per second.)
+        Place? start = MapService.FromCoordinates(from, fromLat, fromLon)
+                       ?? await MapService.FindPlaceAsync(http, from);
         if (start is null)
             return Error(404, $"Could not find the place \"{from}\". Try adding the country, e.g. \"Paris, France\".");
 
-        Place? end = MapService.FromCoordinates(to, toLat, toLon);
-        if (end is null)
-        {
-            // OpenStreetMap allows only 1 search per second, so we wait a little
-            if (searchedStart)
-                await Task.Delay(1100);
-
-            end = await MapService.FindPlaceAsync(http, to);
-        }
+        Place? end = MapService.FromCoordinates(to, toLat, toLon)
+                     ?? await MapService.FindPlaceAsync(http, to);
         if (end is null)
             return Error(404, $"Could not find the place \"{to}\". Try adding the country, e.g. \"Delhi, India\".");
 
@@ -264,8 +254,60 @@ static class MapService
     private static string Text(JsonElement e, string field) =>
         e.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
 
+    // ---------- CACHE (memory) ----------
+    // Places we already searched. "toronto" -> Toronto's position (or null = not found).
+    // Shared by all users; ConcurrentDictionary is safe when many requests use it at once.
+    private static readonly ConcurrentDictionary<string, Place?> placeCache = new();
+    private const int MaxCachedPlaces = 5000;   // keep memory small on the free server
+
+    // ---------- QUEUE (line) ----------
+    // Only 1 search may go to OpenStreetMap at a time, at most 1 per second
+    // for the whole app (all users together), as Nominatim's usage policy requires.
+    private static readonly SemaphoreSlim searchLine = new(1, 1);
+    private static DateTime lastSearchTime = DateTime.MinValue;
+    private static readonly TimeSpan MinTimeBetweenSearches = TimeSpan.FromMilliseconds(1100);
+
     // Place name  ->  latitude / longitude  (OpenStreetMap Nominatim)
     public static async Task<Place?> FindPlaceAsync(HttpClient http, string query)
+    {
+        string key = query.Trim().ToLowerInvariant();
+
+        // 1. Already in the cache? Answer right away, no internet call.
+        if (placeCache.TryGetValue(key, out var cached))
+            return cached;
+
+        // 2. Wait for our turn in the line (one search at a time)
+        await searchLine.WaitAsync();
+        try
+        {
+            // 3. Someone may have searched the same place while we waited
+            if (placeCache.TryGetValue(key, out cached))
+                return cached;
+
+            // 4. Make sure at least 1.1 seconds have passed since the last search
+            var wait = lastSearchTime + MinTimeBetweenSearches - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait);
+            lastSearchTime = DateTime.UtcNow;
+
+            // 5. Search OpenStreetMap and remember the answer
+            Place? place = await SearchNominatimAsync(http, query);
+
+            if (placeCache.Count >= MaxCachedPlaces)
+                placeCache.Clear();   // simple way to stop the cache growing forever
+            placeCache[key] = place;
+
+            return place;
+        }
+        finally
+        {
+            // 6. Let the next request in line go (even if this one failed)
+            searchLine.Release();
+        }
+    }
+
+    // The actual call to OpenStreetMap Nominatim (only used by FindPlaceAsync above)
+    private static async Task<Place?> SearchNominatimAsync(HttpClient http, string query)
     {
         string url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q="
                      + Uri.EscapeDataString(query.Trim());

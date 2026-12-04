@@ -128,7 +128,7 @@ Browser form ──► GET /api/trip
                     │
                     ├─ 1. Check the input and convert units to L/100 km and price per litre
                     ├─ 2. Start point: the picked suggestion's lat/lon, or Nominatim: "Toronto" → lat/lon
-                    ├─ 3. End point: the same way   (waits 1 s between Nominatim searches)
+                    ├─ 3. End point: the same way   (cached places answer instantly; new searches queue)
                     ├─ 4. OSRM: driving route → distance, duration and route line
                     └─ 5. Work out km, miles, litres, gallons, cost and cost per person
                     │
@@ -156,7 +156,11 @@ TripCalculator/
 
 ## Fair use of the free services
 
-This project uses the free public servers of Open-Meteo, OpenStreetMap Nominatim and OSRM, which are meant for light, non-commercial use. Suggestions come from Open-Meteo, because Nominatim's policy doesn't allow suggest-as-you-type on its public server. The page waits 250 ms after the last key press before searching. The app sends a User-Agent and waits one second between place searches, as Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks. For heavy or commercial use, host your own instances or use a paid provider.
+This project uses the free public servers of Open-Meteo, OpenStreetMap Nominatim and OSRM, which are meant for light, non-commercial use. Suggestions come from Open-Meteo, because Nominatim's policy doesn't allow suggest-as-you-type on its public server. The page waits 250 ms after the last key press before searching. To respect Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) (at most 1 request per second for the whole app), the server:
+
+- **Caches** every place it has looked up, in memory (up to 5,000), so repeated places like "Toronto" answer instantly with no request at all.
+- **Queues** new searches with a `SemaphoreSlim`, so only one goes out at a time and at least 1.1 seconds apart, even when many users click at the same moment.
+- Sends a User-Agent that identifies the app. For heavy or commercial use, host your own instances or use a paid provider.
 
 ## Credits
 
