@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trip Fuel Calculator</title>
+
+  <!-- Leaflet = free library to show maps -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>🚗 Trip Fuel Calculator</h1>
+    <p>Find the driving distance and fuel cost between any two places in the world.</p>
+  </header>
+
+  <main>
+    <!-- ============ FORM ============ -->
+    <form id="trip-form" class="card">
+
+      <div class="row">
+        <label>From
+          <input id="from" type="text" placeholder="e.g. Toronto, Canada" required>
+        </label>
+        <button type="button" id="swap" title="Swap From and To">⇅</button>
+        <label>To
+          <input id="to" type="text" placeholder="e.g. Montreal, Canada" required>
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Your car's fuel use
+          <div class="combo">
+            <input id="efficiency" type="number" step="any" min="0.1" value="8" required>
+            <select id="efficiencyUnit">
+              <option value="L100">L / 100 km</option>
+              <option value="KMPL">km / L</option>
+              <option value="MPG_US">MPG (US)</option>
+              <option value="MPG_UK">MPG (UK)</option>
+            </select>
+          </div>
+        </label>
+
+        <label>Fuel price
+          <div class="combo">
+            <input id="currency" type="text" value="$" maxlength="4" class="currency" title="Currency symbol">
+            <input id="price" type="number" step="any" min="0.01" value="1.50" required>
+            <select id="priceUnit">
+              <option value="L">per litre</option>
+              <option value="GAL_US">per US gallon</option>
+              <option value="GAL_UK">per UK gallon</option>
+            </select>
+          </div>
+        </label>
+      </div>
+
+      <div class="row small">
+        <label class="check">
+          <input id="roundTrip" type="checkbox"> Round trip (there and back)
+        </label>
+        <label class="people">People sharing cost
+          <input id="people" type="number" min="1" value="1">
+        </label>
+      </div>
+
+      <button type="submit" id="calc-btn">Calculate trip</button>
+      <p id="error" class="error" hidden></p>
+    </form>
+
+    <!-- ============ RESULTS ============ -->
+    <section id="results" hidden>
+      <p id="route-names" class="route-names"></p>
+
+      <div class="grid">
+        <div class="stat">
+          <span class="label">Distance</span>
+          <span class="value" id="km"></span>
+          <span class="sub" id="miles"></span>
+        </div>
+        <div class="stat">
+          <span class="label">Driving time</span>
+          <span class="value" id="time"></span>
+          <span class="sub">without stops</span>
+        </div>
+        <div class="stat">
+          <span class="label">Fuel needed</span>
+          <span class="value" id="liters"></span>
+          <span class="sub" id="gallons"></span>
+        </div>
+        <div class="stat highlight">
+          <span class="label">Total fuel cost</span>
+          <span class="value" id="cost"></span>
+          <span class="sub" id="per-person"></span>
+        </div>
+      </div>
+
+      <div id="map" class="card"></div>
+    </section>
+  </main>
+
+  <footer>
+    Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors ·
+    Routes by <a href="https://project-osrm.org/" target="_blank">OSRM</a>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

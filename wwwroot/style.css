@@ -1,0 +1,138 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #eef2f7;
+  color: #1f2937;
+}
+
+header {
+  background: linear-gradient(135deg, #0f3d6e, #0e7c86);
+  color: white;
+  text-align: center;
+  padding: 32px 16px;
+}
+header h1 { margin: 0 0 6px; }
+header p { margin: 0; opacity: 0.9; }
+
+main {
+  max-width: 900px;
+  margin: -20px auto 40px;
+  padding: 0 16px;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  padding: 20px;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.row > label { flex: 1; min-width: 220px; }
+
+label {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  font-size: 14px;
+  gap: 6px;
+}
+
+input, select {
+  font: inherit;
+  font-weight: normal;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  width: 100%;
+}
+input:focus, select:focus { outline: 2px solid #0e7c86; border-color: transparent; }
+
+.combo { display: flex; gap: 6px; }
+.combo select { width: auto; }
+.currency { width: 56px !important; text-align: center; }
+
+#swap {
+  background: #e2e8f0;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.row.small { align-items: center; }
+.check { flex-direction: row; align-items: center; font-weight: normal; }
+.check input { width: auto; }
+.people { flex-direction: row; align-items: center; font-weight: normal; }
+.people input { width: 80px; }
+
+#calc-btn {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: #0e7c86;
+  color: white;
+  cursor: pointer;
+}
+#calc-btn:hover { background: #0b636b; }
+#calc-btn:disabled { background: #94a3b8; cursor: wait; }
+
+.error {
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 10px;
+  border-radius: 8px;
+  margin: 12px 0 0;
+}
+
+#results { margin-top: 24px; }
+
+.route-names {
+  font-size: 14px;
+  color: #475569;
+  margin: 0 0 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  background: white;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat .label { font-size: 13px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat .value { font-size: 26px; font-weight: 700; }
+.stat .sub { font-size: 14px; color: #475569; }
+.stat.highlight { background: #0f3d6e; color: white; }
+.stat.highlight .label, .stat.highlight .sub { color: #cbd5e1; }
+
+#map { height: 420px; padding: 0; overflow: hidden; }
+
+footer {
+  text-align: center;
+  font-size: 13px;
+  color: #64748b;
+  padding: 20px;
+}
+footer a { color: #0e7c86; }
